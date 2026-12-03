@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Browse therapist profiles and support options listed on TherapyRoute.">
+    <title>Therapist Support | HackPrix</title>
+    <style>
+        :root {
+            --bg: #0d1117; --card: #161b22; --soft: #1c2128;
+            --text: #f0f6fc; --muted: #8b949e; --border: #30363d;
+            --accent: #1db954; --accent-soft: rgba(29,185,84,.12);
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 28px 18px 52px; background: var(--bg); color: var(--text);
+            font: 15px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        a { color: inherit; }
+        .page { width: min(1100px, 100%); margin: 0 auto; }
+        .topbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:26px; }
+        .back { color:var(--muted); text-decoration:none; font-size:14px; }
+        .back:hover { color:var(--text); }
+        .brand { color:var(--muted); font-size:13px; letter-spacing:.04em; }
+        .hero { margin: 0 0 24px; }
+        .eyebrow { color:var(--accent); font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+        h1 { margin:8px 0 10px; font-size:clamp(28px,4vw,42px); line-height:1.15; letter-spacing:-.035em; }
+        .intro { max-width:720px; color:var(--muted); margin:0; }
+        .notice { border:1px solid var(--border); background:var(--soft); color:var(--muted); border-radius:12px; padding:12px 14px; margin:18px 0; }
+        .notice.error { border-color:#704040; color:#f0b8b8; }
+        .controls { display:grid; grid-template-columns:minmax(220px,1fr) 210px; gap:12px; margin:24px 0 14px; }
+        input, select { width:100%; border:1px solid var(--border); background:#11161d; color:var(--text); border-radius:10px; padding:12px 14px; font:inherit; outline:none; }
+        input:focus, select:focus { border-color:#64717e; box-shadow:0 0 0 3px rgba(139,148,158,.12); }
+        .location-panel { display:flex; flex-wrap:wrap; align-items:center; gap:12px; border:1px solid var(--border); background:var(--card); border-radius:12px; padding:13px 14px; margin:20px 0 14px; }
+        .location-copy { flex:1 1 260px; display:grid; gap:2px; }
+        .location-copy strong { font-size:14px; color:var(--text); }
+        .location-copy span { color:var(--muted); font-size:12px; }
+        .location-button, .location-clear { border:1px solid var(--border); border-radius:9px; padding:9px 13px; font:inherit; font-size:13px; cursor:pointer; }
+        .location-button { background:var(--accent); color:#06120a; border-color:transparent; font-weight:700; }
+        .location-button:disabled { opacity:.65; cursor:wait; }
+        .location-clear { background:var(--soft); color:var(--text); }
+        .location-status { flex:1 0 100%; margin:0; color:var(--muted); font-size:12px; }
+        .location-status[data-state="error"] { color:#f0b8b8; }
+        .location-status[data-state="success"] { color:#8be0a8; }
+        .result-line { color:var(--muted); font-size:13px; margin:0 0 14px; }
+        .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+        .therapist-card { min-width:0; border:1px solid var(--border); border-radius:16px; background:var(--card); padding:17px; display:flex; flex-direction:column; gap:10px; transition:border-color .18s, transform .18s; }
+        .therapist-card:hover { border-color:#4a5562; transform:translateY(-2px); }
+        /* The explicit card/empty display rules must not override the HTML hidden attribute. */
+        .therapist-card[hidden], .empty[hidden] { display: none !important; }
+        .description { color:#c9d1d9; margin:0; font-size:14px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+        .focus-pills { display:flex; flex-wrap:wrap; gap:6px; }
+        .focus-pills .pill { font-size:11px; padding:3px 8px; }
+        .more-details { border-top:1px solid var(--border); padding-top:9px; margin-top:1px; }
+        .more-details summary { color:#c9d1d9; font-size:13px; cursor:pointer; user-select:none; }
+        .more-details[open] summary { margin-bottom:10px; }
+        .detail-content { display:grid; gap:9px; }
+        .detail-content .field-list { margin-top:2px; }
+        .field-list { overflow-wrap:anywhere; }
+        .card-actions { gap:8px; }
+        .card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+        h2 { font-size:19px; line-height:1.25; margin:0; letter-spacing:-.02em; }
+        .profession { color:var(--muted); font-size:13px; margin-top:4px; }
+        .pills { display:flex; flex-wrap:wrap; gap:6px; }
+        .pill { display:inline-flex; align-items:center; border:1px solid var(--border); background:var(--soft); color:#c9d1d9; border-radius:999px; padding:4px 9px; font-size:12px; }
+        .pill.online { border-color:rgba(29,185,84,.35); background:var(--accent-soft); color:#8be0a8; }
+        .description { color:#c9d1d9; margin:0; font-size:14px; }
+        .field { font-size:13px; color:var(--muted); }
+        .field strong { color:#c9d1d9; font-weight:600; }
+        .field-list { display:block; margin-top:3px; color:#c9d1d9; }
+        .nearby-distance { color:#8be0a8; font-size:12px; }
+        .card-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:auto; padding-top:4px; }
+        .profile-link { display:inline-flex; text-decoration:none; background:var(--accent); color:#06120a; font-weight:700; font-size:13px; padding:9px 13px; border-radius:9px; }
+        .profile-link:hover { filter:brightness(1.08); }
+        .source-note { color:var(--muted); font-size:12px; }
+        .empty { grid-column:1/-1; text-align:center; padding:32px 18px; color:var(--muted); border:1px dashed var(--border); border-radius:14px; }
+        footer { margin-top:28px; padding-top:18px; border-top:1px solid var(--border); color:var(--muted); font-size:12px; }
+        @media (max-width:720px) { body{padding:20px 12px 36px;} .grid{grid-template-columns:1fr;} .controls{grid-template-columns:1fr;} .therapist-card{padding:17px;} }
+    </style>
+</head>
+<body>
+{% macro readable_list(items) -%}
+    {%- if items is string -%}
+        {{- items -}}
+    {%- elif items is mapping -%}
+        {{- items.get('name') or items.get('label') or items.get('title') or items.get('value') or '' -}}
+    {%- else -%}
+        {%- for item in items -%}
+            {%- if item is mapping -%}
+                {{- item.get('name') or item.get('label') or item.get('title') or item.get('value') or item.get('specialization') or '' -}}
+            {%- else -%}
+                {{- item -}}
+            {%- endif -%}
+            {%- if not loop.last %}, {% endif -%}
+        {%- endfor -%}
+    {%- endif -%}
+{%- endmacro %}
+<div class="page">
+    <div class="topbar">
+        <a class="back" href="/">← Back to HackPrix</a>
+        <span class="brand">HACKPRIX · SUPPORT DIRECTORY</span>
+    </div>
+    <header class="hero">
+        <div class="eyebrow">Support when you need it</div>
+        <h1>Find therapist support</h1>
+        <p class="intro">Browse therapist profiles listed on TherapyRoute. You can search by name, concerns, services, approach, language, or area. HackPrix does not diagnose or verify providers independently.</p>
+    </header>
+
+    {% if directory_error %}
+    <div class="notice error" role="alert">{{ directory_error }} The page is still available, but profiles could not be loaded from the source right now.</div>
+    {% elif not therapists %}
+    <div class="notice">No therapist profiles were returned by the directory source at this time.</div>
+    {% else %}
+    <div class="notice">Profiles and session options are shown from the provider directory. Please confirm availability, fees, and appointment details directly with the therapist.</div>
+    {% endif %}
+
+    <section class="location-panel" aria-label="Optional location matching">
+        <div class="location-copy">
+            <strong>Find nearby support</strong>
+            <span>Enable location to prepare distance-based matching. Location is optional and stays in this page.</span>
+        </div>
+        <button id="use-location" class="location-button" type="button">Use my location</button>
+        <button id="clear-location" class="location-clear" type="button" hidden>Clear</button>
+        <p id="location-status" class="location-status" role="status" aria-live="polite" data-state="idle">Location is off. You can browse and search without it.</p>
+    </section>
+
+    <div class="controls" aria-label="Therapist filters">
+        <input id="therapist-search" type="search" placeholder="Search name, service, concern, language…" aria-label="Search therapist profiles">
+        <select id="session-filter" aria-label="Filter by session type">
+            <option value="all">All session types</option>
+            <option value="in-person">In-person in directory</option>
+            <option value="online">Online in directory</option>
+        </select>
+    </div>
+    <p class="result-line" id="result-count" aria-live="polite">Showing {{ therapists|length }} profiles</p>
+
+    <section class="grid" id="therapist-grid" aria-label="Therapist profiles">
+        {% for therapist in therapists %}
+        {% set search_text = [therapist.get('name',''), therapist.get('profession',''), therapist.get('description',''), therapist.get('about',''), therapist.get('area',''), therapist.get('city',''), therapist.get('specializations',[]), therapist.get('approaches',[]), therapist.get('languages',[]), therapist.get('services',[]), therapist.get('works_with',[]), therapist.get('area_of_expertise',[]), therapist.get('qualifications',[]), therapist.get('professional_titles',[]), therapist.get('service_areas',[])]|string|lower %}
+        <article class="therapist-card" data-search="{{ search_text|e }}" data-in-person="{{ 'true' if therapist.get('in_person') else 'false' }}" data-online="{{ 'true' if therapist.get('online_available') else 'false' }}" data-profile-url="{{ therapist.get('profile_url', '')|e }}">
+            <div class="card-head">
+                <div>
+                    <h2>{{ therapist.get('name') or 'Therapist profile' }}</h2>
+                    {% if therapist.get('profession') %}<div class="profession">{{ therapist.get('profession') }}</div>{% endif %}
+                </div>
+            </div>
+
+            <div class="pills">
+                {% if therapist.get('in_person') %}<span class="pill">In-person</span>{% endif %}
+                {% if therapist.get('online_available') %}<span class="pill online">Online</span>{% endif %}
+                {% if not therapist.get('in_person') and not therapist.get('online_available') %}<span class="pill">Session type not listed</span>{% endif %}
+                {% if therapist.get('verified_by_source') %}<span class="pill">Source marked verified</span>{% endif %}
+            </div>
+
+            {% if therapist.get('description') or therapist.get('about') %}
+            <p class="description">{{ therapist.get('description') or therapist.get('about') }}</p>
+            {% endif %}
+
+            {% if therapist.get('area') or therapist.get('city') %}
+            <div class="field"><strong>Location:</strong> {{ therapist.get('area') or '' }}{% if therapist.get('area') and therapist.get('city') %}, {% endif %}{{ therapist.get('city') or '' }}</div>
+            {% endif %}
+            <div class="field nearby-distance" hidden></div>
+
+            {% set focus_items = namespace(values=[]) %}
+            {% for item in therapist.get('specializations', []) + therapist.get('area_of_expertise', []) %}
+                {% if item is mapping %}
+                    {% set label = item.get('name') or item.get('label') or item.get('title') or item.get('specialization') or item.get('value') %}
+                {% else %}
+                    {% set label = item %}
+                {% endif %}
+                {% if label and label not in focus_items.values %}
+                    {% set _ = focus_items.values.append(label) %}
+                {% endif %}
+            {% endfor %}
+
+            {% if focus_items.values %}
+            <div class="focus-pills" aria-label="Focus areas">
+                {% for focus in focus_items.values[:4] %}
+                <span class="pill">{{ focus }}</span>
+                {% endfor %}
+                {% if focus_items.values|length > 4 %}
+                <span class="pill">+{{ focus_items.values|length - 4 }} more</span>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <details class="more-details">
+                <summary>View full profile details</summary>
+                <div class="detail-content">
+                    {% if therapist.get('description') or therapist.get('about') %}
+                    <div class="field"><strong>About</strong><span class="field-list">{{ therapist.get('description') or therapist.get('about') }}</span></div>
+                    {% endif %}
+                    {% if therapist.get('services') %}
+                    <div class="field"><strong>Services</strong><span class="field-list">{{ readable_list(therapist.get('services', [])) }}</span></div>
+                    {% endif %}
+                    {% if focus_items.values %}
+                    <div class="field"><strong>Focus areas</strong><span class="field-list">{{ focus_items.values|join(', ') }}</span></div>
+                    {% endif %}
+                    {% if therapist.get('approaches') or therapist.get('profile_approach') %}
+                    <div class="field"><strong>Approach</strong><span class="field-list">{{ readable_list(therapist.get('approaches', [])) }}{% if therapist.get('profile_approach') %}{% if therapist.get('approaches') %}; {% endif %}{{ therapist.get('profile_approach') }}{% endif %}</span></div>
+                    {% endif %}
+                    {% if therapist.get('languages') %}
+                    <div class="field"><strong>Languages</strong><span class="field-list">{{ readable_list(therapist.get('languages', [])) }}</span></div>
+                    {% endif %}
+                    {% if therapist.get('qualifications') %}
+                    <div class="field"><strong>Qualifications</strong><span class="field-list">{{ readable_list(therapist.get('qualifications', [])) }}</span></div>
+                    {% endif %}
+                    {% if therapist.get('works_with') %}
+                    <div class="field"><strong>Works with</strong><span class="field-list">{{ readable_list(therapist.get('works_with', [])) }}</span></div>
+                    {% endif %}
+                </div>
+            </details>
+
+            <div class="card-actions">
+                {% if therapist.get('profile_url') %}<a class="profile-link" href="{{ therapist.get('profile_url') }}" target="_blank" rel="noopener noreferrer">View source profile ↗</a>{% endif %}
+                <span class="source-note">Source: {{ therapist.get('source') or 'TherapyRoute' }}</span>
+            </div>
+        </article>
+        {% endfor %}
+        <div class="empty" id="no-results" hidden>No profiles match your search. Try a different term or session type.</div>
+    </section>
+    <footer>HackPrix provides directory information for discovery only. It is not a medical service, diagnosis, or emergency response service. If you are in immediate danger or need urgent help, contact local emergency services or a trusted person nearby.    <p class="source-note">Approximate provider area coordinates: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
+</footer>
+</div>
+<script>
+(() => {
+    const RADIUS_KM = 50;
+    const search = document.getElementById('therapist-search');
+    const filter = document.getElementById('session-filter');
+    const cards = Array.from(document.querySelectorAll('.therapist-card'));
+    const grid = document.getElementById('therapist-grid');
+    const originalCardOrder = cards.slice();
+    const count = document.getElementById('result-count');
+    const empty = document.getElementById('no-results');
+    const locationButton = document.getElementById('use-location');
+    const clearLocationButton = document.getElementById('clear-location');
+    const locationStatus = document.getElementById('location-status');
+    const originalEmptyText = empty.textContent;
+    let locationFix = null; // Visitor coordinates remain in page memory only.
+    let providerLocations = [];
+
+    function setLocationStatus(message, state = 'idle') {
+        locationStatus.textContent = message;
+        locationStatus.dataset.state = state;
+    }
+
+    async function loadProviderLocations() {
+        const response = await fetch('/api/therapists/locations', {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' },
+            cache: 'no-store'
+        });
+        if (!response.ok) {
+            throw new Error(`Provider location service returned ${response.status}`);
+        }
+        const payload = await response.json();
+        return Array.isArray(payload.locations) ? payload.locations : [];
+    }
+
+    function distanceKm(lat1, lon1, lat2, lon2) {
+        const toRadians = value => value * Math.PI / 180;
+        const dLat = toRadians(lat2 - lat1);
+        const dLon = toRadians(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) *
+            Math.sin(dLon / 2) ** 2;
+        return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function restoreCardOrder() {
+        originalCardOrder.forEach(card => {
+            const distanceLabel = card.querySelector('.nearby-distance');
+            if (distanceLabel) {
+                distanceLabel.hidden = true;
+                distanceLabel.textContent = '';
+            }
+            delete card.dataset.distanceKm;
+            delete card.dataset.nearbyMatch;
+            grid.appendChild(card);
+        });
+        grid.appendChild(empty);
+    }
+
+    function sortCardsByNearby() {
+        if (!locationFix) {
+            restoreCardOrder();
+            return;
+        }
+
+        const byProfile = new Map();
+        providerLocations.forEach(item => {
+            const key = (item.profile_url || '').replace(/\/$/, '').toLowerCase();
+            if (!key) return;
+            if (!byProfile.has(key)) byProfile.set(key, []);
+            byProfile.get(key).push(item);
+        });
+
+        const ranked = cards.map((card, originalIndex) => {
+            const profileKey = (card.dataset.profileUrl || '').replace(/\/$/, '').toLowerCase();
+            const providers = byProfile.get(profileKey) || [];
+            let bestKm = Number.POSITIVE_INFINITY;
+            let bestProvider = null;
+
+            providers.forEach(provider => {
+                const lat = provider.latitude == null ? Number.NaN : Number(provider.latitude);
+                const lon = provider.longitude == null ? Number.NaN : Number(provider.longitude);
+                if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+                const km = distanceKm(locationFix.latitude, locationFix.longitude, lat, lon);
+                if (km < bestKm) {
+                    bestKm = km;
+                    bestProvider = provider;
+                }
+            });
+
+            const hasNearbyCoordinates = Number.isFinite(bestKm) && bestKm <= RADIUS_KM;
+            const inPerson = card.getAttribute('data-in-person') === 'true';
+            const online = card.getAttribute('data-online') === 'true';
+
+            // Nearby in-person appointments are the first group. Online
+            // availability is a fallback and is NOT restricted by the
+            // therapist's physical base-city distance.
+            const nearbyInPerson = inPerson && hasNearbyCoordinates;
+            const onlineFallback = online;
+            const eligible = nearbyInPerson || onlineFallback;
+            const sessionPriority = nearbyInPerson ? 0 : (onlineFallback ? 1 : 2);
+            card.dataset.nearbyMatch = eligible ? 'true' : 'false';
+
+            const distanceLabel = card.querySelector('.nearby-distance');
+            if (distanceLabel) {
+                if (nearbyInPerson) {
+                    distanceLabel.hidden = false;
+                    const rounded = bestKm < 1 ? 'under 1' : Math.round(bestKm);
+                    distanceLabel.textContent = `Approx. ${rounded} km away (listed area/city estimate)`;
+                } else if (onlineFallback) {
+                    distanceLabel.hidden = false;
+                    distanceLabel.textContent = 'Online option · provider base location does not limit online matching';
+                } else {
+                    distanceLabel.hidden = true;
+                    distanceLabel.textContent = '';
+                }
+            }
+
+            if (nearbyInPerson) card.dataset.distanceKm = String(bestKm);
+            else delete card.dataset.distanceKm;
+            return { card, km: Number.isFinite(bestKm) ? bestKm : Number.POSITIVE_INFINITY, sessionPriority, originalIndex };
+        });
+
+        ranked.sort((a, b) =>
+            a.sessionPriority - b.sessionPriority ||
+            a.km - b.km ||
+            a.originalIndex - b.originalIndex
+        );
+        ranked.forEach(item => grid.appendChild(item.card));
+        grid.appendChild(empty);
+        applyFilters();
+    }
+
+    locationButton.addEventListener('click', () => {
+        if (!('geolocation' in navigator)) {
+            setLocationStatus('This browser does not support location. You can continue using search.', 'error');
+            return;
+        }
+
+        locationButton.disabled = true;
+        locationButton.textContent = 'Requesting location…';
+        setLocationStatus('Waiting for browser location permission…');
+
+        navigator.geolocation.getCurrentPosition(
+            async position => {
+                locationFix = Object.freeze({
+                    latitude: position.coords.latitude,
+                    longitude: position.coords.longitude,
+                    accuracy: position.coords.accuracy,
+                    capturedAt: Date.now()
+                });
+
+                clearLocationButton.hidden = false;
+                setLocationStatus('Location permission granted. Loading provider area coordinates…');
+
+                try {
+                    // This endpoint geocodes public provider locations only.
+                    // Visitor coordinates are never included in the request.
+                    providerLocations = await loadProviderLocations();
+                    sortCardsByNearby();
+                    const locatedProfiles = new Set(providerLocations
+                        .filter(item => item.latitude != null && item.longitude != null && Number.isFinite(Number(item.latitude)) && Number.isFinite(Number(item.longitude)))
+                        .map(item => (item.profile_url || '').replace(/\/$/, '').toLowerCase())
+                    ).size;
+                    const nearbyInPersonProfiles = cards.filter(card =>
+                        card.getAttribute('data-in-person') === 'true' &&
+                        card.dataset.nearbyMatch === 'true' &&
+                        card.dataset.distanceKm !== undefined
+                    ).length;
+                    const onlineProfiles = cards.filter(card =>
+                        card.getAttribute('data-online') === 'true' &&
+                        card.dataset.nearbyMatch === 'true'
+                    ).length;
+                    const additionalOnlineProfiles = cards.filter(card =>
+                        card.getAttribute('data-online') === 'true' &&
+                        !(card.getAttribute('data-in-person') === 'true' &&
+                          card.dataset.nearbyMatch === 'true' &&
+                          card.dataset.distanceKm !== undefined)
+                    ).length;
+                    const accuracyMeters = Math.max(1, Math.round(locationFix.accuracy));
+                    locationButton.textContent = 'Location enabled';
+                    setLocationStatus(
+                        `Location enabled (browser accuracy about ±${accuracyMeters} m). ${nearbyInPersonProfiles} nearby in-person profiles within ${RADIUS_KM} km; ${additionalOnlineProfiles} additional online fallback profiles (${onlineProfiles} online profiles total, including any nearby in-person matches). ${locatedProfiles} therapist profiles have coordinates resolved. Provider points may be approximate. Your coordinates stay in this page and are not saved or sent.`,
+                        'success'
+                    );
+                } catch (error) {
+                    providerLocations = [];
+                    sortCardsByNearby();
+                    locationButton.textContent = 'Location enabled';
+                    setLocationStatus(
+                        'Your location is enabled, but provider coordinates could not be loaded. Nearby results are unavailable right now; you can still use the general directory and search.',
+                        'error'
+                    );
+                } finally {
+                    locationButton.disabled = false;
+                }
+
+                document.dispatchEvent(new CustomEvent('therapist:location-ready', {
+                    detail: {
+                        latitude: locationFix.latitude,
+                        longitude: locationFix.longitude,
+                        accuracy: locationFix.accuracy,
+                        providerLocations: providerLocations
+                    }
+                }));
+            },
+            error => {
+                locationButton.disabled = false;
+                locationButton.textContent = 'Use my location';
+                const messages = {
+                    1: 'Location permission was denied. Allow it in your browser settings if you want to enable nearby matching.',
+                    2: 'Your location could not be determined. Try again or continue using search.',
+                    3: 'The location request timed out. Try again or continue using search.'
+                };
+                setLocationStatus(messages[error.code] || 'Could not access location. You can continue using search.', 'error');
+            },
+            { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+        );
+    });
+
+    clearLocationButton.addEventListener('click', () => {
+        locationFix = null;
+        restoreCardOrder();
+        clearLocationButton.hidden = true;
+        locationButton.disabled = false;
+        locationButton.textContent = 'Use my location';
+        empty.textContent = originalEmptyText;
+        setLocationStatus('Location cleared from this page. You can continue browsing.');
+        applyFilters();
+        document.dispatchEvent(new CustomEvent('therapist:location-cleared'));
+    });
+
+    // Read-only access for other page features.
+    window.HackPrixTherapistLocation = Object.freeze({
+        getCurrent: () => locationFix,
+        getProviders: () => providerLocations
+    });
+
+    function applyFilters() {
+        const term = search.value.trim().toLowerCase();
+        const mode = filter.value;
+        let shown = 0;
+        let shownNearbyInPerson = 0;
+        let shownOnlineFallback = 0;
+        cards.forEach(card => {
+            const textMatch = !term || card.dataset.search.includes(term);
+            const modeMatch = mode === 'all' || card.dataset[mode === 'in-person' ? 'inPerson' : 'online'] === 'true';
+            const radiusMatch = !locationFix || card.dataset.nearbyMatch === 'true';
+            const visible = textMatch && modeMatch && radiusMatch;
+            card.hidden = !visible;
+            if (visible) {
+                shown++;
+                const nearbyInPerson = card.getAttribute('data-in-person') === 'true' &&
+                    card.dataset.nearbyMatch === 'true' &&
+                    card.dataset.distanceKm !== undefined;
+                if (locationFix && nearbyInPerson) shownNearbyInPerson++;
+                else if (locationFix && card.getAttribute('data-online') === 'true') shownOnlineFallback++;
+            }
+        });
+
+        if (locationFix) {
+            count.textContent = `Showing ${shown} profiles · ${shownNearbyInPerson} nearby in-person + ${shownOnlineFallback} online fallback`;
+            empty.textContent = `No nearby in-person or online profiles match these search/session filters. Try clearing the search, selecting all session types, or clearing your location to browse the general directory.`;
+        } else {
+            count.textContent = `Showing ${shown} of ${cards.length} profiles`;
+            empty.textContent = originalEmptyText;
+        }
+        empty.hidden = shown !== 0;
+    }
+
+    search.addEventListener('input', applyFilters);
+    filter.addEventListener('change', applyFilters);
+    cards.forEach(card => {
+        card.dataset.inPerson = card.getAttribute('data-in-person');
+        card.dataset.online = card.getAttribute('data-online');
+    });
+    applyFilters();
+})();
+</script>
+</body>
+</html>

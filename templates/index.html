@@ -1,0 +1,2055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+    <title>HackPrix - Emotional AI</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        :root {
+            --bg: #f4f5f7;
+            --card: #ffffff;
+            --text: #171717;
+            --muted: #6b7280;
+            --border: #e5e7eb;
+            --soft: #f8f9fb;
+            --dark: #171717;
+            --dark-hover: #303030;
+            --green: #1db954;
+            --red: #ff0000;
+            --apple: #111111;
+        }
+        body {
+            margin: 0;
+            padding: 35px 20px 60px;
+            font-family:
+                -apple-system,
+                BlinkMacSystemFont,
+                "Segoe UI",
+                Arial,
+                sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        /* =====================================================
+           HEADER
+           ===================================================== */
+
+        .header {
+            max-width: 1120px;
+            margin: 0 auto 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 38px;
+            letter-spacing: -1px;
+        }
+
+        .header p {
+            margin: 8px 0 0;
+            color: var(--muted);
+            font-size: 16px;
+        }
+
+
+        /* =====================================================
+           MAIN LAYOUT
+           ===================================================== */
+
+        .container {
+            max-width: 1120px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            align-items: start;
+        }
+
+        /* =========================================================
+   THERAPIST SUPPORT FLOATING BUTTON
+========================================================= */
+
+.therapist-float {
+    position: fixed;
+
+    right: 24px;
+    bottom: 24px;
+
+    width: 54px;
+    height: 54px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border: 1px solid #30363d;
+    border-radius: 50%;
+
+    background: #161b22;
+    color: #f0f6fc;
+
+    text-decoration: none;
+
+    font-size: 24px;
+
+    box-shadow:
+        0 6px 20px rgba(0, 0, 0, 0.35);
+
+    z-index: 1000;
+
+    transition:
+        transform 0.2s ease,
+        background 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.therapist-float:hover {
+    transform: translateY(-2px);
+
+    background: #21262d;
+    border-color: #58616d;
+}
+
+
+        /* =====================================================
+           CARDS
+           ===================================================== */
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 22px;
+
+            box-shadow:
+                0 4px 18px rgba(0, 0, 0, 0.04);
+        }
+
+        .card h2 {
+            margin: 0 0 18px;
+            font-size: 24px;
+            letter-spacing: -0.3px;
+        }
+
+
+        /* =====================================================
+           CAMERA
+           ===================================================== */
+
+        .camera-wrapper {
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+            border-radius: 12px;
+            background: #000;
+        }
+
+        video {
+            display: block;
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            object-fit: cover;
+            background: #000;
+        }
+
+        #canvas {
+            display: none;
+        }
+
+        .status-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+
+            margin-top: 12px;
+
+            font-size: 14px;
+            color: var(--muted);
+        }
+
+        .status-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #9ca3af;
+            flex-shrink: 0;
+        }
+
+        .status-dot.active {
+            background: #22c55e;
+        }
+
+        .status-dot.error {
+            background: #ef4444;
+        }
+
+
+        /* =====================================================
+           EMOTION RESULT
+           ===================================================== */
+
+        .emotion-result {
+            margin-top: 18px;
+            padding: 18px;
+
+            border-radius: 12px;
+            background: var(--soft);
+            border: 1px solid var(--border);
+        }
+
+        .emotion-label {
+            color: var(--muted);
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        #emotion {
+            margin-top: 4px;
+
+            font-size: 36px;
+            font-weight: 750;
+            letter-spacing: -1px;
+        }
+
+        #confidence {
+            margin-top: 4px;
+            color: var(--muted);
+            font-size: 15px;
+        }
+
+
+        /* =====================================================
+           PROBABILITIES
+           ===================================================== */
+
+        .probability-heading {
+            margin: 20px 0 10px;
+            font-size: 17px;
+        }
+
+        .probability {
+            margin-top: 11px;
+        }
+
+        .probability-label {
+            display: flex;
+            justify-content: space-between;
+
+            margin-bottom: 5px;
+
+            font-size: 13px;
+        }
+
+        .probability-label span:last-child {
+            color: var(--muted);
+        }
+
+        .bar {
+            width: 100%;
+            height: 7px;
+
+            background: #e5e7eb;
+
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .fill {
+            height: 100%;
+            width: 0%;
+
+            background: #222;
+
+            border-radius: 999px;
+
+            transition: width 0.35s ease;
+        }
+
+
+        /* =====================================================
+           MUSIC
+           ===================================================== */
+
+        .music-intro {
+            color: var(--muted);
+            font-size: 14px;
+            margin-top: -8px;
+            margin-bottom: 10px;
+        }
+
+        .music-empty {
+            padding: 30px 15px;
+            text-align: center;
+            color: var(--muted);
+        }
+
+        .song {
+            display: grid;
+
+            grid-template-columns:
+                68px
+                minmax(0, 1fr);
+
+            gap: 14px;
+
+            padding: 14px 0;
+
+            border-bottom: 1px solid var(--border);
+        }
+
+        .song:first-child {
+            padding-top: 0;
+        }
+
+        .song:last-child {
+            border-bottom: none;
+        }
+
+        .song-artwork {
+            width: 68px;
+            height: 68px;
+
+            border-radius: 10px;
+
+            object-fit: cover;
+
+            background: #e5e7eb;
+
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        .song-info {
+            min-width: 0;
+        }
+
+        .song-name {
+            font-size: 15px;
+            font-weight: 700;
+            line-height: 1.35;
+
+            letter-spacing: -0.1px;
+
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .artist {
+            margin-top: 3px;
+
+            font-size: 13px;
+            color: var(--muted);
+
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .genre {
+            display: inline-block;
+
+            margin-top: 6px;
+            padding: 3px 7px;
+
+            border-radius: 5px;
+
+            background: #f0f1f3;
+
+            color: #555;
+
+            font-size: 11px;
+        }
+
+        .song-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+
+            margin-top: 9px;
+        }
+
+        .music-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+
+            min-height: 30px;
+
+            padding: 5px 10px;
+
+            border-radius: 7px;
+
+            text-decoration: none;
+
+            font-size: 11px;
+            font-weight: 650;
+
+            border: 1px solid var(--border);
+
+            color: #222;
+            background: #fff;
+
+            transition:
+                background 0.15s ease,
+                border-color 0.15s ease,
+                transform 0.15s ease,
+                box-shadow 0.15s ease;
+        }
+
+        .music-link:hover {
+            background: #f8f9fa;
+
+            transform: translateY(-1px);
+
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+        }
+
+        .music-link.spotify {
+            color: #15803d;
+            border-color: #d1fae5;
+            background: #f7fff9;
+        }
+
+        .music-link.youtube {
+            color: #dc2626;
+            border-color: #fee2e2;
+            background: #fff8f8;
+        }
+
+        .music-link.apple {
+            color: #222;
+            border-color: #e5e7eb;
+            background: #fafafa;
+        }
+
+        .music-link.spotify:hover {
+            border-color: var(--green);
+            background: #f0fff4;
+        }
+
+        .music-link.youtube:hover {
+            border-color: var(--red);
+            background: #fff1f1;
+        }
+
+        .music-link.apple:hover {
+            border-color: var(--apple);
+            background: #f3f3f3;
+        }
+
+
+        /* =====================================================
+           CHATBOT
+           ===================================================== */
+
+        .chat-card {
+            grid-column: 1 / -1;
+        }
+
+        .chat-description {
+            margin-top: -8px;
+            margin-bottom: 15px;
+
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        #chatbox {
+            height: 280px;
+
+            padding: 15px;
+
+            border: 1px solid var(--border);
+            border-radius: 10px;
+
+            background: #fafafa;
+
+            overflow-y: auto;
+        }
+
+        .chat-empty-state {
+            height: 100%;
+
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+
+            text-align: center;
+
+            padding: 20px;
+        }
+
+        .chat-empty-title {
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: -0.2px;
+        }
+
+        .chat-empty-text {
+            max-width: 420px;
+
+            margin-top: 7px;
+
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .message {
+            margin-bottom: 12px;
+            padding: 10px 12px;
+
+            border-radius: 9px;
+
+            line-height: 1.45;
+            font-size: 14px;
+        }
+
+        .user-message {
+            margin-left: 15%;
+            background: #ededed;
+        }
+
+        .bot-message {
+            margin-right: 15%;
+            background: white;
+            border: 1px solid var(--border);
+        }
+
+        .chat-input-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        #user-input {
+            flex: 1;
+
+            padding: 12px 14px;
+
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+
+            font-size: 14px;
+            outline: none;
+        }
+
+        #user-input:focus {
+            border-color: #888;
+        }
+
+        #send-button {
+            padding: 12px 22px;
+
+            border: none;
+            border-radius: 8px;
+
+            background: var(--dark);
+            color: white;
+
+            font-weight: 650;
+
+            cursor: pointer;
+
+            transition:
+                background 0.15s ease,
+                transform 0.15s ease;
+        }
+
+        #send-button:hover {
+            background: var(--dark-hover);
+        }
+
+        #send-button:active {
+            transform: translateY(1px);
+        }
+
+
+        /* =====================================================
+           RESPONSIVE
+           ===================================================== */
+
+        @media (max-width: 850px) {
+
+            body {
+                padding: 20px 12px 40px;
+            }
+
+            .container {
+                grid-template-columns: 1fr;
+            }
+
+            .chat-card {
+                grid-column: auto;
+            }
+
+            .header h1 {
+                font-size: 30px;
+            }
+
+        }
+
+
+        @media (max-width: 500px) {
+
+            .card {
+                padding: 16px;
+            }
+
+            .song {
+                grid-template-columns: 54px minmax(0, 1fr);
+            }
+
+            .song-artwork {
+                width: 54px;
+                height: 54px;
+            }
+
+            .song-links {
+                gap: 5px;
+            }
+
+            .music-link {
+                padding: 5px 7px;
+                font-size: 10px;
+            }
+
+            .chat-input-row {
+                flex-direction: column;
+            }
+
+            #send-button {
+                width: 100%;
+            }
+
+        }
+
+        /* =====================================================
+           HACKPRIX DARK THEME
+           ===================================================== */
+
+        :root {
+            --bg: #0d1117;
+            --card: #161b22;
+            --text: #f0f6fc;
+            --muted: #8b949e;
+            --border: #30363d;
+            --soft: #1c2128;
+
+            --dark: #f0f6fc;
+            --dark-hover: #ffffff;
+
+            --green: #1db954;
+            --red: #ff4d4d;
+            --apple: #f0f0f0;
+        }
+
+
+        /* =====================================================
+           PAGE
+           ===================================================== */
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+        }
+
+
+        /* =====================================================
+           HEADER
+           ===================================================== */
+
+        .header h1 {
+            color: #f0f6fc;
+        }
+
+        .header p {
+            color: var(--muted);
+        }
+
+
+        /* =====================================================
+           CARDS
+           ===================================================== */
+
+        .card {
+            background: var(--card);
+            border-color: var(--border);
+
+            box-shadow:
+                0 8px 24px rgba(0, 0, 0, 0.25);
+        }
+
+        .card h2 {
+            color: #f0f6fc;
+        }
+
+
+        /* =====================================================
+           CAMERA
+           ===================================================== */
+
+        .camera-wrapper {
+            background: #000;
+        }
+
+
+        /* =====================================================
+           STATUS
+           ===================================================== */
+
+        .status-row {
+            color: var(--muted);
+        }
+
+
+        /* =====================================================
+           EMOTION RESULT
+           ===================================================== */
+
+        .emotion-result {
+            background: var(--soft);
+            border-color: var(--border);
+        }
+        /* =====================================================
+           CHAT MESSAGE POLISH
+           ===================================================== */
+
+        .message {
+            position: relative;
+
+            max-width: 78%;
+
+            padding: 11px 14px;
+
+            border-radius: 12px;
+
+            font-size: 14px;
+            line-height: 1.5;
+
+            margin-bottom: 12px;
+
+            border: 1px solid transparent;
+        }
+
+
+        /* User */
+
+        .user-message {
+            margin-left: auto;
+            margin-right: 0;
+
+            background: #21262d;
+            color: #f0f6fc;
+
+            border-color: #30363d;
+
+            border-bottom-right-radius: 4px;
+        }
+
+
+        /* Assistant */
+
+        .bot-message {
+            margin-left: 0;
+            margin-right: auto;
+
+            background: #181e26;
+            color: #d8dee4;
+
+            border-color: #30363d;
+
+            border-bottom-left-radius: 4px;
+        }
+
+
+        /* Thinking state */
+
+        .emotion-label {
+            color: var(--muted);
+        }
+
+        #emotion {
+            color: #f0f6fc;
+        }
+
+        #confidence {
+            color: var(--muted);
+        }
+
+
+        /* =====================================================
+           PROBABILITIES
+           ===================================================== */
+
+        .probability-label {
+            color: #d8dee4;
+        }
+
+        .probability-label span:last-child {
+            color: var(--muted);
+        }
+
+        .bar {
+            height: 6px;
+            background: #2a3038;
+            border: 1px solid #343b45;
+        }
+
+        .fill {
+            background: #c9d1d9;
+        }
+
+
+        /* =====================================================
+           MUSIC
+           ===================================================== */
+
+        .music-intro {
+            color: var(--muted);
+        }
+
+        .music-empty {
+            color: var(--muted);
+        }
+
+        .song {
+            border-bottom-color: var(--border);
+        }
+
+        .song-name {
+            color: #f0f6fc;
+        }
+
+        .artist {
+            color: var(--muted);
+        }
+
+        .genre {
+            background: #21262d;
+            color: #a8b3be;
+        }
+
+
+        /* =====================================================
+           MUSIC LINKS
+           ===================================================== */
+
+        .music-link {
+            color: #d8dee4;
+            background: #21262d;
+            border-color: #30363d;
+        }
+
+        .music-link:hover {
+            background: #30363d;
+            box-shadow:
+                0 3px 8px rgba(0, 0, 0, 0.25);
+        }
+
+        .music-link.spotify {
+            color: #3ddc84;
+            border-color: #245c3b;
+            background: #12261a;
+        }
+
+        .music-link.youtube {
+            color: #ff6b6b;
+            border-color: #632b2b;
+            background: #291416;
+        }
+
+        .music-link.apple {
+            color: #e6e6e6;
+            border-color: #3a3a3a;
+            background: #202124;
+        }
+
+        .music-link.spotify:hover {
+            border-color: var(--green);
+            background: #17351f;
+        }
+
+        .music-link.youtube:hover {
+            border-color: var(--red);
+            background: #35191b;
+        }
+
+        .music-link.apple:hover {
+            border-color: #777;
+            background: #303030;
+        }
+
+
+        /* =====================================================
+           CHATBOT
+           ===================================================== */
+
+        .chat-description {
+            color: var(--muted);
+        }
+
+        #chatbox {
+            background: #0f141a;
+            border-color: var(--border);
+        }
+
+        .chat-empty-title {
+            color: #f0f6fc;
+        }
+
+        .chat-empty-text {
+            color: var(--muted);
+        }
+
+        .user-message {
+            background: #21262d;
+            color: #f0f6fc;
+        }
+
+        .bot-message {
+            background: #161b22;
+            color: #d8dee4;
+            border-color: var(--border);
+        }
+
+
+        /* =====================================================
+           CHAT INPUT
+           ===================================================== */
+
+        #user-input {
+            background: #0f141a;
+            color: #f0f6fc;
+            border-color: #30363d;
+        }
+
+        #user-input::placeholder {
+            color: #6e7681;
+        }
+
+        #user-input:focus {
+            border-color: #6e7681;
+            box-shadow: 0 0 0 2px rgba(110, 118, 129, 0.15);
+        }
+
+
+        /* =====================================================
+           SEND BUTTON
+           ===================================================== */
+
+        #send-button {
+            background: #21262d;
+            color: #f0f6fc;
+
+            border: 1px solid #3a424d;
+        }
+
+        #send-button:hover {
+            background: #30363d;
+            border-color: #58616d;
+        }
+
+        /* =====================================================
+           EMOTION FOCUS
+           ===================================================== */
+
+        .emotion-result {
+            position: relative;
+
+            background: #181e26;
+            border-color: #343b45;
+
+            box-shadow:
+                inset 3px 0 0 #8b949e;
+        }
+
+        .emotion-label {
+            color: #8b949e;
+        }
+
+        #emotion {
+            color: #f0f6fc;
+        }
+
+        #confidence {
+            color: #8b949e;
+        }
+
+        /* =====================================================
+           FINAL UI POLISH
+           ===================================================== */
+
+        /* Chat scrollbar */
+        #chatbox {
+            scrollbar-width: thin;
+            scrollbar-color: #3a424d transparent;
+        }
+
+        #chatbox::-webkit-scrollbar {
+            width: 7px;
+        }
+
+        #chatbox::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        #chatbox::-webkit-scrollbar-thumb {
+            background: #3a424d;
+            border-radius: 999px;
+        }
+
+        #chatbox::-webkit-scrollbar-thumb:hover {
+            background: #58616d;
+        }
+
+
+        /* Chat message spacing */
+        .message {
+            margin-bottom: 14px;
+        }
+
+        .user-message {
+            margin-left: 18%;
+        }
+
+        .bot-message {
+            margin-right: 18%;
+        }
+
+
+        /* Chat input refinement */
+        .chat-input-row {
+            gap: 10px;
+        }
+
+        #user-input {
+            background: #11161d;
+            border-color: #30363d;
+            color: #f0f6fc;
+        }
+
+        #user-input:hover {
+            border-color: #454e59;
+        }
+
+        #user-input:focus {
+            border-color: #6e7681;
+            background: #131920;
+        }
+
+
+        /* Send button */
+        #send-button {
+            min-width: 78px;
+            padding-left: 18px;
+            padding-right: 18px;
+        }
+
+
+        /* Slightly stronger section hierarchy */
+        .probability-heading {
+            color: #e6edf3;
+        }
+
+        .music-intro,
+        .chat-description {
+            line-height: 1.5;
+        }
+
+
+        /* Keep the interface visually balanced */
+        .card {
+            box-shadow:
+                0 6px 20px rgba(0, 0, 0, 0.22);
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+    <!-- =========================================================
+     THERAPIST SUPPORT
+========================================================== -->
+
+<a
+    href="/therapists"
+    class="therapist-float"
+    title="Find therapist support"
+    aria-label="Find therapist support"
+>
+    🧑‍⚕️
+</a>
+
+
+<!-- =========================================================
+     HEADER
+========================================================= -->
+
+<header class="header">
+
+    <h1>HackPrix Emotional AI</h1>
+
+    <p>
+        Facial emotion recognition with personalized music discovery
+    </p>
+
+</header>
+
+
+<!-- =========================================================
+     MAIN
+========================================================= -->
+
+<main class="container">
+
+
+    <!-- =====================================================
+         FACIAL EMOTION DETECTION
+    ====================================================== -->
+
+    <section class="card">
+
+        <h2>Facial Emotion Detection</h2>
+
+
+        <div class="camera-wrapper">
+
+            <video
+                id="video"
+                autoplay
+                playsinline
+            ></video>
+
+        </div>
+
+
+        <canvas
+            id="canvas"
+        ></canvas>
+
+
+        <div class="status-row">
+
+            <div
+                id="status-dot"
+                class="status-dot"
+            ></div>
+
+            <div id="status">
+                Starting camera...
+            </div>
+
+        </div>
+
+
+        <div class="emotion-result">
+
+            <div class="emotion-label">
+                Detected Emotion
+            </div>
+
+            <div id="emotion">
+                —
+            </div>
+
+            <div id="confidence">
+                Confidence: —
+            </div>
+
+        </div>
+
+
+        <h3 class="probability-heading">
+            Emotion Probabilities
+        </h3>
+
+        <div id="probabilities"></div>
+
+    </section>
+
+
+    <!-- =====================================================
+         MUSIC RECOMMENDATIONS
+    ====================================================== -->
+
+    <section class="card">
+
+        <h2>Recommended Music</h2>
+
+        <div
+            id="music-intro"
+            class="music-intro"
+        >
+            Waiting for emotion detection...
+        </div>
+
+        <div id="songs">
+
+            <div class="music-empty">
+                Detecting your emotion...
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================================
+         CHATBOT
+    ====================================================== -->
+
+    <section class="card chat-card">
+
+        <h2>Emotional Chatbot</h2>
+
+        <div class="chat-description">
+            Talk to the assistant whenever you want.
+        </div>
+
+
+        <div id="chatbox">
+            <div class="chat-empty-state" id="chat-empty-state">
+                <div class="chat-empty-title">
+                    How are you feeling today?
+                </div>
+
+                <div class="chat-empty-text">
+                    I'm here to chat, understand your mood,
+                    or recommend music.
+                </div>
+            </div>
+        </div>
+
+
+        <div class="chat-input-row">
+
+            <input
+                type="text"
+                id="user-input"
+                placeholder="Type a message..."
+                autocomplete="off"
+            >
+
+            <button id="send-button">
+                Send
+            </button>
+
+        </div>
+
+    </section>
+
+
+</main>
+
+
+<script>
+
+
+// ============================================================
+// DOM ELEMENTS
+// ============================================================
+
+const video =
+    document.getElementById("video");
+
+const canvas =
+    document.getElementById("canvas");
+
+const ctx =
+    canvas.getContext("2d");
+
+const statusElement =
+    document.getElementById("status");
+
+const statusDot =
+    document.getElementById("status-dot");
+
+const emotionElement =
+    document.getElementById("emotion");
+
+const confidenceElement =
+    document.getElementById("confidence");
+
+const probabilitiesElement =
+    document.getElementById("probabilities");
+
+const songsElement =
+    document.getElementById("songs");
+
+const musicIntroElement =
+    document.getElementById("music-intro");
+
+
+// ============================================================
+// CAMERA
+// ============================================================
+
+async function startCamera() {
+
+    try {
+
+        const stream =
+            await navigator.mediaDevices.getUserMedia({
+                video: true,
+                audio: false
+            });
+
+        video.srcObject = stream;
+
+        statusElement.textContent =
+            "Camera active — detecting emotion.";
+
+        statusDot.classList.add("active");
+
+    }
+
+    catch (error) {
+
+        console.error(
+            "Camera error:",
+            error
+        );
+
+        statusElement.textContent =
+            "Could not access webcam.";
+
+        statusDot.classList.add("error");
+
+    }
+
+}
+
+
+startCamera();
+
+
+// ============================================================
+// EMOTION DETECTION
+// ============================================================
+
+let detecting = false;
+
+
+// Keep the last emotion so that the frontend doesn't
+// unnecessarily redraw the music recommendation list.
+let lastEmotion = null;
+
+
+async function detectEmotion() {
+
+    if (detecting) {
+        return;
+    }
+
+    if (!video.videoWidth || !video.videoHeight) {
+        return;
+    }
+
+    detecting = true;
+
+    try {
+
+        // ----------------------------------------------------
+        // Capture webcam frame
+        // ----------------------------------------------------
+
+        canvas.width = 320;
+        canvas.height = 240;
+
+        const context =
+            canvas.getContext("2d");
+
+        context.drawImage(
+            video,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+
+
+        const image =
+            canvas.toDataURL(
+                "image/jpeg",
+                0.75
+            );
+
+
+        // ----------------------------------------------------
+        // Send frame to Flask
+        // ----------------------------------------------------
+
+        const response =
+            await fetch("/emotion", {
+
+                method: "POST",
+
+                headers: {
+                    "Content-Type":
+                        "application/json"
+                },
+
+                body: JSON.stringify({
+                    image: image
+                })
+
+            });
+
+
+        const data =
+            await response.json();
+
+
+        if (!data.success) {
+
+            statusElement.textContent =
+                "Detection error: " + data.error;
+
+            statusDot.classList.remove("active");
+            statusDot.classList.add("error");
+
+            return;
+
+        }
+
+
+        // ----------------------------------------------------
+        // No face
+        // ----------------------------------------------------
+
+        if (!data.face_detected) {
+
+            emotionElement.textContent =
+                "No face";
+
+            confidenceElement.textContent =
+                "Confidence: —";
+
+            statusElement.textContent =
+                "No face detected.";
+
+            statusDot.classList.remove("active");
+
+            return;
+
+        }
+
+
+        // ----------------------------------------------------
+        // Emotion
+        // ----------------------------------------------------
+
+        emotionElement.textContent =
+            data.emotion;
+
+        confidenceElement.textContent =
+            "Confidence: " +
+            (data.confidence * 100).toFixed(1) +
+            "%";
+
+        statusElement.textContent =
+            "Face detected.";
+
+        statusDot.classList.add("active");
+
+
+        // ----------------------------------------------------
+        // Probabilities
+        // ----------------------------------------------------
+
+        probabilitiesElement.innerHTML = "";
+
+
+        const probabilities =
+            data.probabilities;
+
+
+        Object.entries(probabilities)
+            .sort((a, b) => b[1] - a[1])
+            .forEach(
+                ([emotion, probability]) => {
+
+                    const wrapper =
+                        document.createElement("div");
+
+                    wrapper.className =
+                        "probability";
+
+
+                    const label =
+                        document.createElement("div");
+
+                    label.className =
+                        "probability-label";
+
+
+                    const emotionName =
+                        document.createElement("span");
+
+                    emotionName.textContent =
+                        emotion;
+
+
+                    const percentage =
+                        document.createElement("span");
+
+                    percentage.textContent =
+                        (probability * 100)
+                            .toFixed(1) + "%";
+
+
+                    label.appendChild(
+                        emotionName
+                    );
+
+                    label.appendChild(
+                        percentage
+                    );
+
+
+                    const bar =
+                        document.createElement("div");
+
+                    bar.className = "bar";
+
+
+                    const fill =
+                        document.createElement("div");
+
+                    fill.className = "fill";
+
+                    fill.style.width =
+                        (probability * 100) + "%";
+
+
+                    bar.appendChild(fill);
+
+                    wrapper.appendChild(label);
+
+                    wrapper.appendChild(bar);
+
+                    probabilitiesElement.appendChild(
+                        wrapper
+                    );
+
+                }
+            );
+
+
+        // ----------------------------------------------------
+        // Music
+        // ----------------------------------------------------
+
+        /*
+         * The backend already caches recommendations.
+         *
+         * We additionally avoid rebuilding the frontend
+         * cards when the detected emotion has not changed.
+         */
+
+        if (data.emotion !== lastEmotion) {
+
+            renderSongs(
+                data.songs,
+                data.emotion
+            );
+
+            lastEmotion =
+                data.emotion;
+
+        }
+
+    }
+
+    catch (error) {
+
+        console.error(
+            "Emotion detection error:",
+            error
+        );
+
+        statusElement.textContent =
+            "Connection error.";
+
+    }
+
+    finally {
+
+        detecting = false;
+
+    }
+
+}
+
+
+// Detect approximately twice per second.
+setInterval(
+    detectEmotion,
+    500
+);
+
+
+// ============================================================
+// MUSIC RENDERING
+// ============================================================
+
+function renderSongs(
+    songs,
+    emotion
+) {
+
+    songsElement.innerHTML = "";
+
+
+    if (!songs || songs.length === 0) {
+
+        musicIntroElement.textContent =
+            "No recommendations available.";
+
+        const empty =
+            document.createElement("div");
+
+        empty.className =
+            "music-empty";
+
+        empty.textContent =
+            "No suitable songs were found.";
+
+        songsElement.appendChild(empty);
+
+        return;
+
+    }
+
+
+    musicIntroElement.textContent =
+        "Music selected for your current mood: " +
+        emotion;
+
+
+    songs.forEach(
+        (song) => {
+
+            const div =
+                document.createElement("div");
+
+            div.className = "song";
+
+
+            // ------------------------------------------------
+            // Artwork
+            // ------------------------------------------------
+
+            const artwork =
+                document.createElement("img");
+
+            artwork.className =
+                "song-artwork";
+
+            artwork.src =
+                song.artwork || "";
+
+            artwork.alt =
+                song.name || "Song artwork";
+
+            artwork.loading =
+                "lazy";
+
+
+            // ------------------------------------------------
+            // Song information
+            // ------------------------------------------------
+
+            const info =
+                document.createElement("div");
+
+            info.className =
+                "song-info";
+
+
+            const name =
+                document.createElement("div");
+
+            name.className =
+                "song-name";
+
+            name.textContent =
+                song.name || "Unknown song";
+
+
+            const artist =
+                document.createElement("div");
+
+            artist.className =
+                "artist";
+
+            artist.textContent =
+                song.artist || "Unknown artist";
+
+
+            info.appendChild(name);
+
+            info.appendChild(artist);
+
+
+            // ------------------------------------------------
+            // Genre
+            // ------------------------------------------------
+            if (song.genre) {
+                const genre =
+                    document.createElement("span");
+                genre.className =
+                    "genre";
+                genre.textContent =
+                    song.genre;
+                info.appendChild(genre);
+            }
+            // ------------------------------------------------
+            // External links
+            // ------------------------------------------------
+            const links =
+                document.createElement("div");
+            links.className =
+                "song-links";
+            addMusicLink(
+                links,
+                "Spotify",
+                song.spotify_url,
+                "spotify"
+            );
+            addMusicLink(
+                links,
+                "YouTube",
+                song.youtube_url,
+                "youtube"
+            );
+            addMusicLink(
+                links,
+                "Apple Music",
+                song.apple_music_url,
+                "apple"
+            );
+            info.appendChild(links);
+            div.appendChild(artwork);
+            div.appendChild(info);
+            songsElement.appendChild(div);
+        }
+    );
+}
+function addMusicLink(
+    container,
+    label,
+    url,
+    className
+) {
+    if (!url) {
+        return;
+    }
+    const link =
+        document.createElement("a");
+    link.className =
+        "music-link " + className;
+    link.textContent =
+        label;
+    link.href =
+        url;
+    link.target =
+        "_blank";
+    link.rel =
+        "noopener noreferrer";
+    container.appendChild(link);
+}
+// ============================================================
+// SIMPLE MARKDOWN RENDERING
+// ============================================================
+
+function renderMarkdown(text) {
+    if (!text) {
+        return "";
+    }
+
+    // Escape HTML first so model output cannot inject HTML.
+    let html = text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+
+    // Headings
+    html = html.replace(
+        /^### (.+)$/gm,
+        "<strong>$1</strong>"
+    );
+
+    html = html.replace(
+        /^## (.+)$/gm,
+        "<strong>$1</strong>"
+    );
+
+    html = html.replace(
+        /^# (.+)$/gm,
+        "<strong>$1</strong>"
+    );
+
+    // Bold
+    html = html.replace(
+        /\*\*(.+?)\*\*/g,
+        "<strong>$1</strong>"
+    );
+
+    // Italic
+    html = html.replace(
+        /(?<!\*)\*([^*\n]+)\*(?!\*)/g,
+        "<em>$1</em>"
+    );
+
+    // Bullet points
+    html = html.replace(
+        /^[*-] (.+)$/gm,
+        "• $1"
+    );
+
+    // Numbered lists
+    html = html.replace(
+        /^(\d+)\. (.+)$/gm,
+        "$1. $2"
+    );
+
+    // Preserve line breaks
+    html = html.replace(/\n/g, "<br>");
+
+    return html;
+}
+
+// ============================================================
+// CHAT
+// ============================================================
+document
+    .getElementById("send-button")
+    .addEventListener(
+        "click",
+        sendMessage
+    );
+document
+    .getElementById("user-input")
+    .addEventListener(
+        "keydown",
+        event => {
+            if (event.key === "Enter") {
+
+                sendMessage();
+            }
+        }
+    );
+function messageNeedsFacialEmotion(message) {
+    const text = message
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const facialEmotionPatterns = [
+        /\bhow am i (?:emotionally|feeling|doing)\b/,
+        /\bwhat (?:is|'s) my (?:current )?(?:emotion|mood)\b/,
+        /\bwhat emotion (?:am i|do i show)\b/,
+        /\bwhat are my (?:current )?emotions?\b/,
+        /\b(?:tell|show) me my (?:current )?(?:emotion|mood)\b/,
+        /\b(?:detect|determine|read|analy[sz]e) (?:my )?(?:current )?(?:facial )?emotion\b/,
+        /\b(?:what|which) emotion (?:is|does) my (?:face|facial expression) show\b/
+    ];
+
+    const facialMusicPatterns = [
+        /\b(?:suggest|recommend|give|find)\b.*\b(?:songs?|music|playlist)\b.*\b(?:based on|for) my (?:current )?(?:emotion|mood|facial expression)\b/,
+        /\b(?:songs?|music|playlist)\b.*\b(?:based on|according to) my (?:current )?(?:emotion|mood|facial expression)\b/
+    ];
+
+    return (
+        facialEmotionPatterns.some(pattern => pattern.test(text)) ||
+        facialMusicPatterns.some(pattern => pattern.test(text))
+    );
+}
+function captureFreshChatFrame() {
+    if (!video || video.readyState < 2) {
+        return null;
+    }
+
+    canvas.width = 320;
+    canvas.height = 240;
+
+    ctx.drawImage(
+        video,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    return canvas.toDataURL("image/jpeg", 0.85);
+}
+async function sendMessage() {
+    const input =
+        document.getElementById("user-input");
+
+    const chatbox =
+        document.getElementById("chatbox");
+
+    const userInput =
+        input.value.trim();
+
+    if (!userInput) {
+        return;
+    }
+
+    const emptyState =
+        document.getElementById("chat-empty-state");
+
+    if (emptyState) {
+        emptyState.remove();
+    }
+
+    // --------------------------------------------------------
+    // User message
+    // --------------------------------------------------------
+
+    const userMessage =
+        document.createElement("div");
+
+    userMessage.className =
+        "message user-message";
+
+    userMessage.textContent =
+        "You: " + userInput;
+
+    chatbox.appendChild(
+        userMessage
+    );
+
+    input.value = "";
+
+    // --------------------------------------------------------
+    // Temporary thinking message
+    // --------------------------------------------------------
+
+    const thinkingMessage =
+        document.createElement("div");
+
+    thinkingMessage.className =
+        "message bot-message";
+
+    thinkingMessage.innerHTML =
+        "<strong>Bot:</strong><br>Thinking...";
+
+    chatbox.appendChild(
+        thinkingMessage
+    );
+
+    chatbox.scrollTop =
+        chatbox.scrollHeight;
+
+    try {
+
+        // ----------------------------------------------------
+        // Determine whether this request needs facial emotion
+        // ----------------------------------------------------
+
+        const needsFacialEmotion =
+            messageNeedsFacialEmotion(userInput);
+
+        // Start with the normal chat payload.
+        //
+        // IMPORTANT:
+        // Normal questions send NO camera image.
+        // ----------------------------------------------------
+
+        const chatPayload = {
+            message: userInput
+        };
+
+        // ----------------------------------------------------
+        // Only capture a fresh webcam frame when the user's
+        // request explicitly requires facial emotion.
+        // ----------------------------------------------------
+
+        if (needsFacialEmotion) {
+
+            const freshFrame =
+                captureFreshChatFrame();
+
+            if (!freshFrame) {
+
+                thinkingMessage.innerHTML =
+                    "<strong>Bot:</strong><br>" +
+                    "I couldn't access the current camera frame. " +
+                    "Please make sure your camera is enabled and try again.";
+
+                chatbox.scrollTop =
+                    chatbox.scrollHeight;
+
+                return;
+            }
+
+            chatPayload.image =
+                freshFrame;
+        }
+
+        // ----------------------------------------------------
+        // Send chat request
+        // ----------------------------------------------------
+
+        const response =
+            await fetch(
+                "/chat",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json"
+                    },
+
+                    body: JSON.stringify(
+                        chatPayload
+                    )
+                }
+            );
+
+        const data =
+            await response.json();
+
+        thinkingMessage.innerHTML =
+            "<strong>Bot:</strong><br>" +
+            renderMarkdown(
+                data.response ||
+                "Sorry, I couldn't generate a response."
+            );
+    }
+
+    catch (error) {
+
+        console.error(
+            "Chat error:",
+            error
+        );
+
+        thinkingMessage.textContent =
+            "Bot: Unable to connect to the chatbot.";
+    }
+
+    chatbox.scrollTop =
+        chatbox.scrollHeight;
+}
+</script>
+</body>
+</html>

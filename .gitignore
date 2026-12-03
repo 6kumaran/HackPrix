@@ -1,0 +1,81 @@
+
+# ==============================
+# Python virtual environments
+# ==============================
+.venv/
+venv/
+env/
+visage_env/
+
+# ==============================
+# Python cache files
+# ==============================
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ==============================
+# Environment variables / secrets
+# ==============================
+.env
+.env.*
+!.env.example
+
+# ==============================
+# Flask instance and logs
+# ==============================
+instance/
+*.log
+logs/
+
+# ==============================
+# IDE and operating system
+# ==============================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ==============================
+# Temporary and backup files
+# ==============================
+*.tmp
+*.bak
+*_backup*.py
+backup_*.py
+
+# Generated outputs
+emotion_model_output_*/
+
+# Required emotion model
+!emotion_model_output/
+!emotion_model_output/emotion_model_best.keras
+
+# Therapist profile extraction data - do not publish
+*_profile_extracted.json
+*_direct.json
+*_raw.html
+
+# Local profile inspection and extraction utilities
+inspect_profile_dom.py
+inspect_profile_sections.py
+
+# Development template backups
+templates/*backup*.html
+templates/*Backup*.html
+templates/*_backup*.html
+templates/*geolocation_phase*.html
+
+# Training reports - not required for application runtime
+emotion_model_output/classification_report.txt
+emotion_model_output/training_history.json
+
+# Duplicate experimental therapist service implementations
+therapist_service_enriched.py
+therapist_service_enriched_v2.py
+
+# Legacy TensorFlow model - retained locally, not used by active application
+emotion_model_output/*.keras
