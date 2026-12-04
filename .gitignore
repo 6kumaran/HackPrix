@@ -79,3 +79,9 @@ therapist_service_enriched_v2.py
 
 # Legacy TensorFlow model - retained locally, not used by active application
 emotion_model_output/*.keras
+
+# Deployment inspection and temporary files
+.venv-*/
+app.py.pre-*-backup
+apply_hardening.py
+apply_session_isolation.py

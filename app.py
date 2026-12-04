@@ -1,6 +1,7 @@
 import os
 import atexit
 import base64
+import binascii
 import json
 import re
 import threading
@@ -8,14 +9,38 @@ import cv2
 import numpy as np
 import requests
 import time
+import io
+from PIL import Image, UnidentifiedImageError
 
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, render_template, session
+import secrets
 
 from emotion_detector import EmotionDetector
 from music_recommender import recommend_songs
 from therapist_service import TherapyRouteAdapter
 from therapist_geolocation import geocode_therapist_locations
 app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "false").lower() == "true",
+    MAX_CONTENT_LENGTH=3 * 1024 * 1024,
+)
+
+SESSION_TTL_SECONDS = 30 * 60
+MAX_SESSIONS = 1000
+MAX_MESSAGE_LENGTH = 2000
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_IMAGE_WIDTH = 1920
+MAX_IMAGE_HEIGHT = 1080
+MAX_IMAGE_PIXELS = 1920 * 1080
+RATE_LIMIT_WINDOW_SECONDS = 60
+CHAT_RATE_LIMIT = 10
+EMOTION_RATE_LIMIT = 30
+
+if not os.getenv("FLASK_SECRET_KEY"):
+    print("[Security] FLASK_SECRET_KEY is not configured; using a temporary local key.")
 
 # Therapist directory cache: profile enrichment runs once per app process.
 _therapist_directory_cache = None
@@ -38,12 +63,81 @@ _recommendation_cache = {}
 # ============================================================
 # Current Detected Emotion
 # ============================================================
-_current_emotion = None
-_current_emotion_confidence = None
-_current_emotion_updated_at = None
-
 _emotion_state_lock = threading.Lock()
-def _get_latest_emotion(max_age_seconds=30):
+_user_states = {}
+
+def _get_user_state():
+    user_id = session.get("user_id")
+
+    if not user_id:
+        user_id = secrets.token_urlsafe(32)
+        session["user_id"] = user_id
+
+    now = time.time()
+
+    with _emotion_state_lock:
+        expired_ids = [
+            key for key, value in _user_states.items()
+            if now - value.get("last_seen", now) > SESSION_TTL_SECONDS
+        ]
+
+        for key in expired_ids:
+            _user_states.pop(key, None)
+
+        state = _user_states.get(user_id)
+
+        if state is None:
+            if len(_user_states) >= MAX_SESSIONS:
+                oldest_id = min(
+                    _user_states,
+                    key=lambda key: _user_states[key].get("last_seen", 0)
+                )
+                _user_states.pop(oldest_id, None)
+
+            state = {
+                "history": [],
+                "emotion": None,
+                "confidence": None,
+                "emotion_updated_at": None,
+                "last_seen": now,
+                "rate_limits": {},
+            }
+            _user_states[user_id] = state
+        else:
+            state["last_seen"] = now
+
+    return state
+
+def _check_rate_limit(user_state, endpoint, limit):
+    now = time.monotonic()
+
+    with _emotion_state_lock:
+        rate_limits = user_state.setdefault("rate_limits", {})
+        timestamps = rate_limits.setdefault(endpoint, [])
+
+        # Remove requests outside the rolling time window
+        timestamps[:] = [
+            timestamp
+            for timestamp in timestamps
+            if now - timestamp < RATE_LIMIT_WINDOW_SECONDS
+        ]
+
+        if len(timestamps) >= limit:
+            retry_after = max(
+                1,
+                int(
+                    RATE_LIMIT_WINDOW_SECONDS
+                    - (now - timestamps[0])
+                    + 0.999
+                )
+            )
+            return False, retry_after
+
+        timestamps.append(now)
+        return True, 0
+
+
+def _get_latest_emotion(user_state, max_age_seconds=30):
     """
     Return the latest webcam emotion if it is recent enough.
     """
@@ -51,19 +145,19 @@ def _get_latest_emotion(max_age_seconds=30):
     with _emotion_state_lock:
 
         if (
-            _current_emotion is None
-            or _current_emotion_updated_at is None
+            user_state["emotion"] is None
+            or user_state["emotion_updated_at"] is None
         ):
             return None
 
-        age = time.time() - _current_emotion_updated_at
+        age = time.time() - user_state["emotion_updated_at"]
 
         if age > max_age_seconds:
             return None
 
         return {
-            "emotion": _current_emotion,
-            "confidence": _current_emotion_confidence,
+            "emotion": user_state["emotion"],
+            "confidence": user_state["confidence"],
             "face_detected": True,
         }
 
@@ -82,8 +176,11 @@ def _run_emotion_inference(frame):
 # Local Qwen3 Chatbot via Ollama
 # ============================================================
 
-OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
-OLLAMA_MODEL = "qwen3:4b-instruct"
+GEMINI_API_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/"
+    "gemini-3.5-flash-lite:generateContent"
+)
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 # ============================================================
@@ -118,9 +215,6 @@ _SYSTEM_MESSAGE = {
 "emotion metadata, not the camera image. "
     )
 }
-
-# Stores the current conversation while Flask is running.
-_conversation_history = []
 
 # Maximum number of previous user/assistant messages retained.
 # 10 means up to 5 previous conversation turns.
@@ -308,49 +402,37 @@ def generate_response(
     message,
     facial_emotion_result=None,
     forced_music_emotion=None,
+    user_state=None,
 ):
+    if user_state is None:
+        raise ValueError("A visitor session state is required.")
 
-    global _conversation_history
-    global _current_emotion
-    global _current_emotion_confidence
+    conversation_history = user_state["history"]
 
-    # --------------------------------------------------------
-    # Add the new user message
-    # --------------------------------------------------------
+    api_key = os.getenv("GEMINI_API_KEY")
 
-    _conversation_history.append({
+    if not api_key:
+        return "Gemini API key is not configured."
+
+    conversation_history.append({
         "role": "user",
         "content": message
     })
 
-    # --------------------------------------------------------
-    # Keep only the most recent conversation messages
-    # --------------------------------------------------------
+    history = conversation_history[-MAX_HISTORY_MESSAGES:]
 
-    history = _conversation_history[-MAX_HISTORY_MESSAGES:]
-
-    # --------------------------------------------------------
-    # Build current emotion context
-    # --------------------------------------------------------
-
-    messages = [
-        _SYSTEM_MESSAGE
-    ]
-
-    # Facial emotion is included ONLY when this specific chat request
-    # explicitly required a fresh camera inference.
-    # --------------------------------------------------------
-    # Automatically supply the latest detected emotion
-    # --------------------------------------------------------
-
+    # Build the existing HackPrix emotion context.
     latest_emotion = (
         facial_emotion_result
         if facial_emotion_result is not None
-        else _get_latest_emotion()
+        else _get_latest_emotion(user_state)
+    )
+
+    system_instruction = _SYSTEM_MESSAGE["content"].replace(
+        "/no_think\n\n", ""
     )
 
     if latest_emotion is not None:
-
         detected_emotion = latest_emotion["emotion"]
         detected_confidence = latest_emotion["confidence"]
 
@@ -360,79 +442,102 @@ def generate_response(
             f"Confidence: {detected_confidence * 100:.1f}%\n\n"
             "This information comes from HackPrix's active "
             "facial emotion detection pipeline.\n"
-            "You have access to this emotion metadata even "
-            "though you do not receive the raw webcam image.\n"
+            "You receive emotion metadata, not the raw webcam image.\n"
             "Use it naturally when relevant to the user's request.\n"
             "For music recommendations, use this detected emotion "
             "unless the user explicitly specifies another mood.\n"
             "Do not unnecessarily ask the user what their mood is.\n"
-            "Do not assume this expression definitively represents "
-            "their actual emotional state."
+            "A facial expression does not definitively establish "
+            "the user's actual emotional state."
         )
 
-        messages.append({
-            "role": "system",
-            "content": emotion_context
-        })
+        system_instruction += "\n\n" + emotion_context
 
-    # For a facial-emotion music request, the application—not Qwen—
-    # determines the emotion used for the music recommendation.
     if forced_music_emotion is not None:
-        messages.append({
-            "role": "system",
-            "content": (
-                "IMPORTANT: This is a music request based on the user's "
-                "current facial emotion. The application has determined "
-                f"the current emotion is {forced_music_emotion}. "
-                "When calling recommend_music, you MUST use exactly this "
-                "emotion. Do not substitute another emotion."
-            ),
+        system_instruction += (
+            "\n\nIMPORTANT: This is a music request based on the "
+            "user's current facial emotion. The application has "
+            f"determined the emotion is {forced_music_emotion}. "
+            "Use exactly this emotion for recommend_music."
+        )
+
+    # Convert existing conversation history to Gemini format.
+    contents = []
+
+    for item in history:
+        role = "model" if item["role"] == "assistant" else "user"
+
+        contents.append({
+            "role": role,
+            "parts": [{"text": item["content"]}]
         })
 
+    # Convert the existing music tool declaration to Gemini format.
+    music_function = MUSIC_TOOL["function"]
 
-    messages.extend(history)
+    tool_declaration = {
+        "name": music_function["name"],
+        "description": music_function["description"],
+        "parameters": music_function["parameters"]
+    }
+
+    headers = {
+        "x-goog-api-key": api_key,
+        "Content-Type": "application/json"
+    }
 
     payload = {
-        "model": OLLAMA_MODEL,
-        "messages": messages,
-        "tools": [MUSIC_TOOL],
-        "stream": False,
-        "think": False,
-
-        "options": {
+        "systemInstruction": {
+            "parts": [{"text": system_instruction}]
+        },
+        "contents": contents,
+        "tools": [{
+            "functionDeclarations": [tool_declaration]
+        }],
+        "generationConfig": {
             "temperature": 0.7,
-            "num_predict": 400
+            "maxOutputTokens": 400
         }
     }
 
     try:
-
         response = requests.post(
-            OLLAMA_URL,
+            GEMINI_API_URL,
+            headers=headers,
             json=payload,
             timeout=120
         )
 
         response.raise_for_status()
-
         result = response.json()
-        assistant_message = result.get("message", {})
-        tool_calls = assistant_message.get("tool_calls", [])
 
-        # ----------------------------------------------------
-        # Execute one controlled music tool call, if requested
-        # ----------------------------------------------------
+        candidates = result.get("candidates", [])
 
-        if tool_calls:
+        if not candidates:
+            raise ValueError(
+                "Gemini returned no response candidates."
+            )
 
-            tool_call = tool_calls[0]
-            function = tool_call.get("function", {})
-            tool_name = function.get("name")
-            arguments = function.get("arguments", {})
+        candidate_content = candidates[0].get("content", {})
+        parts = candidate_content.get("parts", [])
+
+        function_call = next(
+            (
+                part["functionCall"]
+                for part in parts
+                if "functionCall" in part
+            ),
+            None
+        )
+
+        # Execute the existing music recommendation function if requested.
+        if function_call is not None:
+            tool_name = function_call.get("name")
+            arguments = function_call.get("args", {})
 
             if tool_name != "recommend_music":
                 raise ValueError(
-                    f"Unsupported Ollama tool call: {tool_name!r}"
+                    f"Unsupported Gemini function: {tool_name!r}"
                 )
 
             if not isinstance(arguments, dict):
@@ -448,34 +553,34 @@ def generate_response(
 
             tool_result = _build_music_tool_result(tool_emotion)
 
-            # Give Ollama the assistant tool-call message followed by the
-            # actual result produced by HackPrix's music recommender.
-            messages.append(assistant_message)
-            messages.append({
-                "role": "tool",
-                "content": json.dumps(
-                    tool_result,
-                    ensure_ascii=False
-                )
-            })
+            # Send the function call and its result back to Gemini.
+            follow_up_contents = contents + [
+                candidate_content,
+                {
+                    "role": "user",
+                    "parts": [{
+                        "functionResponse": {
+                            "name": "recommend_music",
+                            "response": tool_result
+                        }
+                    }]
+                }
+            ]
 
-            # Do not send tools on this second request. This keeps the first
-            # integration intentionally single-step instead of creating an
-            # unrestricted agent loop.
             follow_up_payload = {
-                "model": OLLAMA_MODEL,
-                "messages": messages,
-                "stream": False,
-                "think": False,
-
-                "options": {
+                "systemInstruction": {
+                    "parts": [{"text": system_instruction}]
+                },
+                "contents": follow_up_contents,
+                "generationConfig": {
                     "temperature": 0.7,
-                    "num_predict": 400
+                    "maxOutputTokens": 400
                 }
             }
 
             follow_up_response = requests.post(
-                OLLAMA_URL,
+                GEMINI_API_URL,
+                headers=headers,
                 json=follow_up_payload,
                 timeout=120
             )
@@ -483,74 +588,65 @@ def generate_response(
             follow_up_response.raise_for_status()
             result = follow_up_response.json()
 
-        content = result.get(
-            "message",
-            {}
-        ).get(
-            "content",
-            ""
-        )
+            candidates = result.get("candidates", [])
 
-        # ----------------------------------------------------
-        # Remove Qwen thinking/reasoning if present
-        # ----------------------------------------------------
+            if not candidates:
+                raise ValueError(
+                    "Gemini returned no final response after music recommendation."
+                )
 
-        if "<think>" in content and "</think>" in content:
+            parts = candidates[0].get(
+                "content", {}
+            ).get("parts", [])
 
-            content = content.split("</think>", 1)[1]
+        # Extract the final text response.
+        content = "\n".join(
+            part["text"]
+            for part in parts
+            if isinstance(part, dict) and "text" in part
+        ).strip()
 
-        elif "</think>" in content:
+        if not content:
+            raise ValueError("Gemini returned an empty text response.")
 
-            content = content.split("</think>", 1)[1]
-
-        content = content.strip()
-
-        # ----------------------------------------------------
-        # Store the assistant response in conversation history
-        # ----------------------------------------------------
-
-        _conversation_history.append({
+        conversation_history.append({
             "role": "assistant",
             "content": content
         })
 
-        # ----------------------------------------------------
-        # Trim history after adding assistant response
-        # ----------------------------------------------------
-
-        _conversation_history = _conversation_history[
+        conversation_history[:] = conversation_history[
             -MAX_HISTORY_MESSAGES:
         ]
 
         return content
 
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException as exc:
+        if conversation_history and \
+           conversation_history[-1]["role"] == "user":
+            conversation_history.pop()
 
-        # Remove the user message if the Ollama request failed.
-        if _conversation_history and \
-           _conversation_history[-1]["role"] == "user":
+        print("Gemini API connection error:", repr(exc))
 
-            _conversation_history.pop()
-
-        print(
-            "Ollama connection error:",
-            repr(e)
+        status_code = getattr(
+            getattr(exc, "response", None),
+            "status_code",
+            None
         )
 
-        return "Sorry, I couldn't connect to the local AI model."
+        if status_code == 429:
+            return (
+                "Gemini's free-tier request limit has been reached. "
+                "Please try again after the quota resets."
+            )
 
-    except Exception as e:
+        return "Sorry, I couldn't connect to the Gemini AI service."
 
-        # Remove the user message if processing failed.
-        if _conversation_history and \
-           _conversation_history[-1]["role"] == "user":
+    except Exception as exc:
+        if conversation_history and \
+           conversation_history[-1]["role"] == "user":
+            conversation_history.pop()
 
-            _conversation_history.pop()
-
-        print(
-            "Chatbot error:",
-            repr(e)
-        )
+        print("Gemini chatbot error:", repr(exc))
 
         return "Sorry, I couldn't process your message."
 
@@ -558,6 +654,19 @@ def generate_response(
 # ============================================================
 # Routes
 # ============================================================
+
+@app.errorhandler(413)
+def request_too_large(error):
+    if request.path == "/emotion":
+        return jsonify({
+            "success": False,
+            "error": "Image request is too large. Please try a smaller frame."
+        }), 413
+
+    return jsonify({
+        "response": "Request is too large."
+    }), 413
+
 
 @app.route("/")
 def home():
@@ -644,14 +753,43 @@ def therapist_locations():
 @app.route("/chat", methods=["POST"])
 def chat():
 
-    data = request.get_json(silent=True) or {}
+    user_state = _get_user_state()
 
-    user_message = data.get("message", "").strip()
+    allowed, retry_after = _check_rate_limit(
+        user_state, "chat", CHAT_RATE_LIMIT
+    )
+
+    if not allowed:
+        return jsonify({
+            "response": "You're sending messages too quickly. Please try again shortly.",
+            "retry_after": retry_after
+        }), 429, {"Retry-After": str(retry_after)}
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "response": "Invalid request format."
+        }), 400
+
+    raw_message = data.get("message")
+
+    if not isinstance(raw_message, str):
+        return jsonify({
+            "response": "Please enter a valid text message."
+        }), 400
+
+    user_message = raw_message.strip()
 
     if not user_message:
         return jsonify({
             "response": "Please enter a message."
         }), 400
+
+    if len(user_message) > MAX_MESSAGE_LENGTH:
+        return jsonify({
+            "response": f"Please keep messages under {MAX_MESSAGE_LENGTH} characters."
+        }), 413
 
     intent = _detect_facial_emotion_intent(user_message)
 
@@ -665,7 +803,7 @@ def chat():
 
     if intent["requires_facial_emotion"]:
 
-        facial_emotion_result = _get_latest_emotion()
+        facial_emotion_result = _get_latest_emotion(user_state)
 
         if facial_emotion_result is None:
             return jsonify({
@@ -690,7 +828,8 @@ def chat():
     response = generate_response(
         user_message,
         facial_emotion_result=facial_emotion_result,
-        forced_music_emotion=forced_music_emotion
+        forced_music_emotion=forced_music_emotion,
+        user_state=user_state,
     )
 
     # ---------------------------------------------------------------
@@ -709,17 +848,32 @@ def chat():
 
 @app.route("/emotion", methods=["POST"])
 def emotion():
-    global _current_emotion_updated_at
-    global _current_emotion
-    global _current_emotion_confidence
+    user_state = _get_user_state()
+
+    allowed, retry_after = _check_rate_limit(
+        user_state, "emotion", EMOTION_RATE_LIMIT
+    )
+
+    if not allowed:
+        return jsonify({
+            "success": False,
+            "error": "Too many emotion requests. Please wait before trying again.",
+            "retry_after": retry_after
+        }), 429, {"Retry-After": str(retry_after)}
 
     try:
 
-        data = request.get_json(silent=True) or {}
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return jsonify({
+                "success": False,
+                "error": "Invalid request format."
+            }), 400
 
         image_data = data.get("image")
 
-        if not image_data:
+        if not isinstance(image_data, str) or not image_data:
             return jsonify({
                 "success": False,
                 "error": "No image supplied."
@@ -729,8 +883,54 @@ def emotion():
         if "," in image_data:
             image_data = image_data.split(",", 1)[1]
 
-        # Base64 → bytes
-        image_bytes = base64.b64decode(image_data)
+        # Strictly validate Base64 before decoding.
+        try:
+            image_bytes = base64.b64decode(
+                image_data,
+                validate=True
+            )
+        except (ValueError, binascii.Error):
+            return jsonify({
+                "success": False,
+                "error": "Invalid image encoding."
+            }), 400
+
+        if len(image_bytes) > MAX_IMAGE_BYTES:
+            return jsonify({
+                "success": False,
+                "error": "Image is too large."
+            }), 413
+
+        # Validate image dimensions before allocating the decoded image
+        try:
+            with Image.open(io.BytesIO(image_bytes)) as img:
+                width, height = img.size
+
+                if (
+                    width <= 0
+                    or height <= 0
+                    or width > MAX_IMAGE_WIDTH
+                    or height > MAX_IMAGE_HEIGHT
+                    or width * height > MAX_IMAGE_PIXELS
+                ):
+                    return jsonify({
+                        "success": False,
+                        "error": "Image dimensions exceed the allowed limit."
+                    }), 413
+
+                if img.format not in ("JPEG", "PNG", "WEBP"):
+                    return jsonify({
+                        "success": False,
+                        "error": "Unsupported image format."
+                    }), 400
+
+                img.verify()
+
+        except (UnidentifiedImageError, OSError, ValueError):
+            return jsonify({
+                "success": False,
+                "error": "Invalid or corrupted image."
+            }), 400
 
         # Bytes → NumPy array
         image_array = np.frombuffer(
@@ -759,9 +959,9 @@ def emotion():
         if not result["face_detected"]:
 
             with _emotion_state_lock:
-                _current_emotion = None
-                _current_emotion_confidence = None
-                _current_emotion_updated_at = None
+                user_state["emotion"] = None
+                user_state["confidence"] = None
+                user_state["emotion_updated_at"] = None
 
             return jsonify({
                 "success": True,
@@ -775,9 +975,9 @@ def emotion():
         emotion = result["emotion"].capitalize()
 
         with _emotion_state_lock:
-            _current_emotion = emotion
-            _current_emotion_confidence = result["confidence"]
-            _current_emotion_updated_at = time.time()
+            user_state["emotion"] = emotion
+            user_state["confidence"] = result["confidence"]
+            user_state["emotion_updated_at"] = time.time()
 
         # ------------------------------------------------------------
         # Real-world music recommendations
@@ -814,7 +1014,7 @@ def emotion():
 
         return jsonify({
             "success": False,
-            "error": str(e)
+            "error": "Emotion detection is temporarily unavailable."
         }), 500
 
 
